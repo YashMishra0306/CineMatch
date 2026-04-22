@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CineMatch — Your Personal Film Oracle</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  /* ── DESIGN: Dark cinematic / film-noir editorial ── */
+  :root {
+    --ink:     #0a0a0f;
+    --paper:   #f5f0e8;
+    --gold:    #c9a84c;
+    --gold2:   #e8c96a;
+    --red:     #c0392b;
+    --dim:     #1e1c2a;
+    --muted:   #6b6580;
+    --border:  rgba(201,168,76,0.25);
+    --glow:    rgba(201,168,76,0.12);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'DM Mono', monospace;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: crosshair;
+  }
+
+  /* ── Film grain overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 150px;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.4;
+  }
+
+  /* ── Scanlines ── */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 9998;
+  }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+    padding: 60px 20px 40px;
+    position: relative;
+  }
+
+  .film-strip {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 32px;
+    opacity: 0;
+    animation: fadeUp 0.8s ease forwards;
+  }
+
+  .strip-hole {
+    width: 16px; height: 10px;
+    border: 1.5px solid var(--gold);
+    border-radius: 2px;
+    opacity: 0.4;
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.8rem, 7vw, 5.5rem);
+    font-weight: 700;
+    letter-spacing: -1px;
+    color: var(--paper);
+    line-height: 0.9;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.2s ease forwards;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--gold);
+  }
+
+  .tagline {
+    margin-top: 16px;
+    font-size: 0.72rem;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: var(--muted);
+    opacity: 0;
+    animation: fadeUp 0.8s 0.4s ease forwards;
+  }
+
+  .gold-rule {
+    width: 80px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 28px auto;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.5s ease forwards;
+  }
+
+  /* ── Main layout ── */
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Form card ── */
+  .form-card {
+    border: 1px solid var(--border);
+    background: linear-gradient(135deg, rgba(30,28,42,0.9), rgba(10,10,15,0.95));
+    border-radius: 4px;
+    padding: 40px;
+    position: relative;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.6s ease forwards;
+  }
+
+  .form-card::before {
+    content: 'REEL 01 / PREFERENCES';
+    position: absolute;
+    top: -10px; left: 24px;
+    background: var(--ink);
+    padding: 0 12px;
+    font-size: 0.6rem;
+    letter-spacing: 0.3em;
+    color: var(--gold);
+  }
+
+  /* ── Section labels ── */
+  .section-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .form-section { margin-bottom: 32px; }
+
+  /* ── Genre chips ── */
+  .genre-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .genre-chip {
+    padding: 6px 14px;
+    border: 1px solid rgba(201,168,76,0.3);
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    background: transparent;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    user-select: none;
+  }
+
+  .genre-chip:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: var(--glow);
+  }
+
+  .genre-chip.active {
+    border-color: var(--gold);
+    background: var(--gold);
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  /* ── Mood selector ── */
+  .mood-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+
+  .mood-btn {
+    padding: 12px 8px;
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s ease;
+  }
+
+  .mood-btn .mood-icon { font-size: 1.4rem; display: block; margin-bottom: 6px; }
+
+  .mood-btn:hover {
+    border-color: var(--gold);
+    color: var(--paper);
+    background: var(--glow);
+    transform: translateY(-2px);
+  }
+
+  .mood-btn.active {
+    border-color: var(--gold2);
+    background: rgba(201,168,76,0.15);
+    color: var(--gold2);
+    box-shadow: 0 0 20px rgba(201,168,76,0.1);
+  }
+
+  /* ── Text inputs ── */
+  .text-input {
+    width: 100%;
+    background: rgba(245,240,232,0.04);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 12px 16px;
+    color: var(--paper);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .text-input::placeholder { color: var(--muted); opacity: 0.6; }
+  .text-input:focus { border-color: var(--gold); }
+
+  /* ── Tags input display ── */
+  .tags-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 8px 10px;
+    background: rgba(245,240,232,0.04);
+    cursor: text;
+    align-items: center;
+  }
+
+  .tag-pill {
+    background: rgba(201,168,76,0.15);
+    border: 1px solid rgba(201,168,76,0.4);
+    color: var(--gold2);
+    font-size: 0.68rem;
+    padding: 3px 8px;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .tag-pill button {
+    background: none; border: none; color: var(--gold);
+    cursor: pointer; padding: 0; font-size: 0.75rem; line-height: 1;
+  }
+
+  .tags-wrap input {
+    background: none; border: none; outline: none;
+    color: var(--paper); font-family: 'DM Mono', monospace;
+    font-size: 0.78rem; flex: 1; min-width: 100px;
+  }
+
+  /* ── CTA button ── */
+  .cta-row { display: flex; gap: 12px; margin-top: 36px; flex-wrap: wrap; }
+
+  .btn-primary {
+    flex: 1;
+    padding: 16px 24px;
+    background: var(--gold);
+    color: var(--ink);
+    border: none;
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,0.15);
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+
+  .btn-primary:hover::after { transform: translateX(0); }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(201,168,76,0.3); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* ── Check section ── */
+  .check-section {
+    margin-top: 40px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+  }
+
+  .check-row { display: flex; gap: 10px; }
+
+  .btn-secondary {
+    padding: 14px 20px;
+    background: transparent;
+    color: var(--gold);
+    border: 1px solid var(--gold);
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .btn-secondary:hover {
+    background: var(--glow);
+    box-shadow: 0 0 20px rgba(201,168,76,0.15);
+  }
+
+  /* ── Results ── */
+  #results-section {
+    margin-top: 40px;
+    opacity: 0;
+    transform: translateY(20px);
+    transition: all 0.5s ease;
+    pointer-events: none;
+  }
+
+  #results-section.visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: all;
+  }
+
+  .results-header {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    color: var(--gold);
+    margin-bottom: 8px;
+    font-style: italic;
+  }
+
+  .results-sub {
+    font-size: 0.65rem;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 28px;
+  }
+
+  .rec-card {
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 22px 24px;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, rgba(30,28,42,0.8), rgba(15,15,20,0.9));
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    opacity: 0;
+    transform: translateX(-16px);
+    transition: all 0.4s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .rec-card.show {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .rec-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: linear-gradient(180deg, var(--gold), transparent);
+  }
+
+  .rec-card:hover {
+    border-color: rgba(201,168,76,0.5);
+    background: linear-gradient(135deg, rgba(40,38,52,0.9), rgba(20,20,28,0.95));
+    transform: translateX(4px);
+  }
+
+  .rec-rank {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: rgba(201,168,76,0.25);
+    line-height: 1;
+    min-width: 40px;
+    padding-top: 2px;
+  }
+
+  .rec-body { flex: 1; }
+
+  .rec-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.15rem;
+    color: var(--paper);
+    margin-bottom: 6px;
+    line-height: 1.3;
+  }
+
+  .rec-genres {
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .score-bar-wrap { display: flex; align-items: center; gap: 10px; }
+
+  .score-bar {
+    flex: 1;
+    height: 3px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .score-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gold), var(--gold2));
+    border-radius: 2px;
+    width: 0;
+    transition: width 1s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .score-val {
+    font-size: 0.65rem;
+    color: var(--gold);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  /* ── Check result ── */
+  #check-result {
+    margin-top: 16px;
+    padding: 18px 22px;
+    border-radius: 3px;
+    font-size: 0.8rem;
+    display: none;
+    border-left: 3px solid;
+    animation: fadeUp 0.4s ease;
+  }
+
+  #check-result.strong_yes {
+    background: rgba(201,168,76,0.1);
+    border-color: var(--gold);
+    color: var(--gold2);
+  }
+
+  #check-result.maybe {
+    background: rgba(100,100,150,0.1);
+    border-color: #7a7aaa;
+    color: #aaaadd;
+  }
+
+  #check-result.no {
+    background: rgba(192,57,43,0.1);
+    border-color: var(--red);
+    color: #e88;
+  }
+
+  #check-result.error {
+    background: rgba(192,57,43,0.08);
+    border-color: rgba(192,57,43,0.4);
+    color: #e88;
+  }
+
+  /* ── Loading ── */
+  .loader {
+    display: none;
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+  }
+
+  .loader-dots { display: inline-flex; gap: 6px; margin-top: 12px; }
+
+  .loader-dots span {
+    width: 6px; height: 6px;
+    background: var(--gold);
+    border-radius: 50%;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  .loader-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loader-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  /* ── API config notice ── */
+  .api-notice {
+    background: rgba(201,168,76,0.07);
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 3px;
+    padding: 14px 18px;
+    font-size: 0.68rem;
+    color: var(--muted);
+    margin-bottom: 32px;
+    line-height: 1.6;
+  }
+
+  .api-notice strong { color: var(--gold); }
+
+  .api-url-row { display: flex; gap: 8px; margin-top: 10px; }
+
+  .api-url-input {
+    flex: 1;
+    background: rgba(245,240,232,0.04);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 8px 12px;
+    color: var(--paper);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    outline: none;
+  }
+
+  .api-url-input:focus { border-color: var(--gold); }
+
+  .btn-set {
+    padding: 8px 14px;
+    background: rgba(201,168,76,0.15);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-set:hover { background: rgba(201,168,76,0.25); }
+
+  /* ── Animations ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(0.6); opacity: 0.4; }
+    50%       { transform: scale(1);   opacity: 1; }
+  }
+
+  /* ── Footer ── */
+  footer {
+    text-align: center;
+    padding: 32px;
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: rgba(107,101,128,0.4);
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="film-strip">
+    <div class="strip-hole"></div><div class="strip-hole"></div>
+    <div class="strip-hole"></div><div class="strip-hole"></div>
+    <div class="strip-hole"></div><div class="strip-hole"></div>
+    <div class="strip-hole"></div><div class="strip-hole"></div>
+  </div>
+  <h1>Cine<em>Match</em></h1>
+  <p class="tagline">Your personal film oracle &nbsp;·&nbsp; Powered by RAG + ML</p>
+  <div class="gold-rule"></div>
+</header>
+
+<div class="container">
+
+  <!-- API base URL config -->
+  <div class="api-notice">
+    <strong>⚙ Setup:</strong> Run <code>app.py</code> in your Colab notebook first, then paste your Flask server URL below (use ngrok or localhost).
+    <div class="api-url-row">
+      <input class="api-url-input" id="apiBase" value="http://localhost:5000" placeholder="http://localhost:5000 or https://xxxx.ngrok.io"/>
+      <button class="btn-set" onclick="setApiBase()">Set</button>
+    </div>
+  </div>
+
+  <!-- FORM -->
+  <div class="form-card">
+
+    <!-- Genres -->
+    <div class="form-section">
+      <div class="section-label">Favourite Genres</div>
+      <div class="genre-grid" id="genreGrid">
+        <!-- populated by JS -->
+      </div>
+    </div>
+
+    <!-- Mood -->
+    <div class="form-section">
+      <div class="section-label">Current Mood</div>
+      <div class="mood-grid">
+        <button class="mood-btn" data-mood="happy"      onclick="selectMood(this)"><span class="mood-icon">😄</span>Happy</button>
+        <button class="mood-btn" data-mood="excited"    onclick="selectMood(this)"><span class="mood-icon">⚡</span>Excited</button>
+        <button class="mood-btn" data-mood="sad"        onclick="selectMood(this)"><span class="mood-icon">🌧</span>Melancholy</button>
+        <button class="mood-btn" data-mood="romantic"   onclick="selectMood(this)"><span class="mood-icon">🌹</span>Romantic</button>
+        <button class="mood-btn" data-mood="scared"     onclick="selectMood(this)"><span class="mood-icon">👻</span>Thrilled</button>
+        <button class="mood-btn" data-mood="thoughtful" onclick="selectMood(this)"><span class="mood-icon">🧠</span>Reflective</button>
+        <button class="mood-btn" data-mood="bored"      onclick="selectMood(this)"><span class="mood-icon">😴</span>Bored</button>
+        <button class="mood-btn" data-mood="nostalgic"  onclick="selectMood(this)"><span class="mood-icon">🎞</span>Nostalgic</button>
+      </div>
+    </div>
+
+    <!-- Movies already watched -->
+    <div class="form-section">
+      <div class="section-label">Movies You've Watched & Loved</div>
+      <div class="tags-wrap" id="watchedWrap" onclick="document.getElementById('watchedInput').focus()">
+        <input id="watchedInput" placeholder="Type a movie title, press Enter…"
+               onkeydown="handleTagInput(event)"/>
+      </div>
+    </div>
+
+    <!-- CTA -->
+    <div class="cta-row">
+      <button class="btn-primary" id="recommendBtn" onclick="getRecommendations()">
+        ▶ &nbsp; Find My Films
+      </button>
+    </div>
+
+    <!-- Check a specific movie -->
+    <div class="check-section">
+      <div class="section-label">Check a Specific Movie</div>
+      <p style="font-size:0.7rem;color:var(--muted);margin-bottom:14px;">
+        Have a film in mind? Enter its title and we'll tell you if it matches your taste.
+      </p>
+      <div class="check-row">
+        <input class="text-input" id="checkInput" placeholder="e.g. The Dark Knight, Parasite…" style="flex:1"/>
+        <button class="btn-secondary" onclick="checkMovie()">Analyse →</button>
+      </div>
+      <div id="check-result"></div>
+    </div>
+
+  </div><!-- /form-card -->
+
+  <!-- Loading -->
+  <div class="loader" id="loader">
+    Consulting the oracle
+    <div class="loader-dots">
+      <span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results-section">
+    <p class="results-header">Your Screening List</p>
+    <p class="results-sub" id="resultsSub">Top recommendations based on your profile</p>
+    <div id="recCards"></div>
+    <div style="display:flex; gap:10px; margin-top:20px; justify-content:center;">
+      <button id="prevBtn" class="btn-secondary" onclick="prevPage()">◀ Previous</button>
+      <button id="nextBtn" class="btn-secondary" onclick="nextPage()">Next ▶</button>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<footer>CineMatch &nbsp;·&nbsp; Hybrid RAG · FAISS · MMR · Stacking Ensemble</footer>
+
+<script>
+// ── State ────────────────────────────────────────────────
+let API_BASE   = 'http://localhost:5000';
+let selectedGenres = new Set();
+let selectedMood   = '';
+let watchedMovies  = [];
+let allRecommendations = [];
+let currentPage = 0;
+const PAGE_SIZE = 5;
+const GENRES = [
+  'Action','Adventure','Animation','Children','Comedy','Crime',
+  'Documentary','Drama','Fantasy','Film-Noir','Horror','Musical',
+  'Mystery','Romance','Sci-Fi','Thriller','War','Western'
+];
+
+// ── Init ─────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const grid = document.getElementById('genreGrid');
+  GENRES.forEach(g => {
+    const chip = document.createElement('button');
+    chip.className = 'genre-chip';
+    chip.textContent = g;
+    chip.onclick = () => toggleGenre(chip, g);
+    grid.appendChild(chip);
+  });
+});
+
+function setApiBase() {
+  API_BASE = document.getElementById('apiBase').value.replace(/\/$/, '');
+  alert(`API base set to: ${API_BASE}`);
+}
+function nextPage() {
+  if ((currentPage + 1) * PAGE_SIZE < allRecommendations.length) {
+    currentPage++;
+    renderPage();
+  }
+}
+
+function prevPage() {
+  if (currentPage > 0) {
+    currentPage--;
+    renderPage();
+  }
+}
+function updatePaginationButtons() {
+  document.getElementById('prevBtn').disabled = (currentPage === 0);
+
+  document.getElementById('nextBtn').disabled =
+    ((currentPage + 1) * PAGE_SIZE >= allRecommendations.length);
+}
+
+// ── Genre chips ──────────────────────────────────────────
+function toggleGenre(el, genre) {
+  if (selectedGenres.has(genre)) {
+    selectedGenres.delete(genre);
+    el.classList.remove('active');
+  } else {
+    selectedGenres.add(genre);
+    el.classList.add('active');
+  }
+}
+
+// ── Mood ─────────────────────────────────────────────────
+function selectMood(el) {
+
+  const isActive = el.classList.contains('active');
+
+  // Remove all active states first
+  document.querySelectorAll('.mood-btn').forEach(b => {
+    b.classList.remove('active');
+  });
+
+  // If it was NOT active → select it
+  if (!isActive) {
+    el.classList.add('active');
+    selectedMood = el.dataset.mood;
+  } else {
+    // If it WAS active → deselect
+    selectedMood = '';
+  }
+
+  console.log("Selected mood:", selectedMood); // debug
+}
+
+// ── Watched tag input ────────────────────────────────────
+function handleTagInput(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const val = e.target.value.trim();
+    if (val && !watchedMovies.includes(val)) {
+      addTag(val);
+      e.target.value = '';
+    }
+  }
+  if (e.key === 'Backspace' && e.target.value === '' && watchedMovies.length) {
+    removeTag(watchedMovies[watchedMovies.length - 1]);
+  }
+}
+
+function addTag(title) {
+  watchedMovies.push(title);
+  renderTags();
+}
+
+function removeTag(title) {
+  watchedMovies = watchedMovies.filter(t => t !== title);
+  renderTags();
+}
+
+function renderTags() {
+  const wrap  = document.getElementById('watchedWrap');
+  const input = document.getElementById('watchedInput');
+  wrap.innerHTML = '';
+  watchedMovies.forEach(t => {
+    const pill = document.createElement('div');
+    pill.className = 'tag-pill';
+    pill.innerHTML = `${t} <button onclick="removeTag('${t.replace(/'/g,"\\'")}')">×</button>`;
+    wrap.appendChild(pill);
+  });
+  wrap.appendChild(input);
+  input.focus();
+}
+
+// ── Recommend ────────────────────────────────────────────
+async function getRecommendations() {
+  // if (!selectedMood && selectedGenres.size === 0 && watchedMovies.length === 0) {
+  //   flash('Please fill in at least one preference — mood, genre, or a movie you loved.');
+  //   return;
+  // }
+
+  const btn = document.getElementById('recommendBtn');
+  btn.disabled = true;
+  document.getElementById('loader').style.display = 'block';
+  hideResults();
+
+  try {
+    const res = await fetch(`${API_BASE}/recommend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        genres:  [...selectedGenres],
+        watched: watchedMovies,
+        mood:    selectedMood || null,
+        top_n:   50,
+      })
+    });
+
+    if (!res.ok) throw new Error(`Server error: ${res.status}`);
+    const data = await res.json();
+    allRecommendations = data.recommendations;
+    currentPage = 0;
+    renderPage();
+
+  } catch (err) {
+    flash(`Could not reach the API. Make sure app.py is running at ${API_BASE}.<br><small>${err.message}</small>`);
+  } finally {
+    btn.disabled = false;
+    document.getElementById('loader').style.display = 'none';
+  }
+}
+
+function renderPage() {
+  const start = currentPage * PAGE_SIZE;
+  const end = start + PAGE_SIZE;
+
+  const pageData = allRecommendations.slice(start, end);
+
+  renderRecommendations(pageData, false); // ❗ overwrite, not append
+
+  updatePaginationButtons();
+}
+function renderRecommendations(recs, append=false) {
+  const container = document.getElementById('recCards');
+  if (!append) container.innerHTML = '';
+
+  document.getElementById('resultsSub').textContent =
+    `Showing ${currentPage * PAGE_SIZE + 1}–${Math.min((currentPage+1)*PAGE_SIZE, allRecommendations.length)} of ${allRecommendations.length} films`;
+
+  const section = document.getElementById('results-section');
+  section.classList.add('visible');
+  section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  recs.forEach((rec, i) => {
+    const card = document.createElement('div');
+    card.className = 'rec-card';
+    card.innerHTML = `
+      <div class="rec-rank">${String(rec.rank).padStart(2,'0')}</div>
+      <div class="rec-body">
+        <div class="rec-title">${rec.title}</div>
+        <div class="rec-genres">${rec.genres}</div>
+        <div class="score-bar-wrap">
+          <div class="score-bar"><div class="score-fill" id="fill-${i}"></div></div>
+          <div class="score-val">${(rec.score * 100).toFixed(0)}%</div>
+        </div>
+      </div>`;
+    container.appendChild(card);
+
+    // Stagger reveal + animate bar
+    setTimeout(() => {
+      card.classList.add('show');
+      setTimeout(() => {
+        const fill = document.getElementById(`fill-${i}`);
+        if (fill) fill.style.width = `${rec.score * 100}%`;
+      }, 100);
+    }, i * 120);
+  });
+}
+function showNextButton() {
+  document.getElementById('nextBtn').style.display = 'block';
+}
+// ── Check a movie ────────────────────────────────────────
+async function checkMovie() {
+  const title = document.getElementById('checkInput').value.trim();
+  if (!title) return;
+
+  const resultEl = document.getElementById('check-result');
+  resultEl.style.display = 'none';
+  resultEl.className = '';
+
+  try {
+    const res = await fetch(`${API_BASE}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        movie_title: title,
+        genres:      [...selectedGenres],
+        watched:     watchedMovies,
+        mood:        selectedMood,
+      })
+    });
+
+    const data = await res.json();
+
+    if (!data.found) {
+      resultEl.className = 'error';
+      resultEl.innerHTML = `🔍 ${data.message}`;
+    } else {
+      resultEl.className = data.verdict;
+      const icon = data.verdict === 'strong_yes' ? '🎯' : data.verdict === 'maybe' ? '🤔' : '❌';
+      resultEl.innerHTML = `
+        ${icon} <strong>${data.title}</strong> &nbsp;·&nbsp; ${data.genres}<br>
+        <span style="opacity:0.8">${data.message}</span><br>
+        <span style="font-size:0.65rem;opacity:0.5;margin-top:6px;display:block">
+          Match score: ${(data.score * 100).toFixed(1)}%
+        </span>`;
+    }
+    resultEl.style.display = 'block';
+
+  } catch (err) {
+    resultEl.className = 'error';
+    resultEl.innerHTML = `Cannot reach API at ${API_BASE}. Is app.py running?`;
+    resultEl.style.display = 'block';
+  }
+}
+
+// ── Helpers ──────────────────────────────────────────────
+function hideResults() {
+  const s = document.getElementById('results-section');
+  s.classList.remove('visible');
+}
+
+function flash(msg) {
+  const el = document.createElement('div');
+  el.style.cssText = `
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+    background:rgba(201,168,76,0.15);border:1px solid var(--gold);
+    color:var(--gold2);padding:14px 24px;border-radius:3px;
+    font-family:'DM Mono',monospace;font-size:0.75rem;
+    max-width:420px;text-align:center;z-index:10000;
+    animation:fadeUp 0.3s ease;line-height:1.6;`;
+  el.innerHTML = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+</script>
+</body>
+</html>
